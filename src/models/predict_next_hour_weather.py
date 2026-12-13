@@ -1,26 +1,17 @@
+
 import sys
 from pathlib import Path
 
-# Add project root to Python import path
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(PROJECT_ROOT))
 
 import pandas as pd
 
-from src.models.predict_weather import predict_next_hour
-from src.models.predict_rainfall import predict_rainfall
-from src.comfort.predict_comfort import predict_comfort
-
 
 def predict_next_hour_weather(history, preferences):
     """
     Combine LSTM, rainfall XGBoost and personalized comfort predictions.
-
-    history:
-        DataFrame containing at least 24 chronological hourly records.
-
-    preferences:
-        Personalized comfort preferences.
+    Models are imported only when a prediction is requested.
     """
 
     if len(history) < 24:
@@ -28,7 +19,6 @@ def predict_next_hour_weather(history, preferences):
 
     history = history.sort_values("time").tail(24).copy()
 
-    # Current observed weather (time t)
     current = history.iloc[-1]
 
     current_weather = {
@@ -45,10 +35,15 @@ def predict_next_hour_weather(history, preferences):
 
     timestamp = pd.Timestamp(current["time"])
 
-    # 1. LSTM: next-hour weather prediction
+    # Load prediction modules only when needed.
+    from src.models.predict_weather import predict_next_hour
+    from src.models.predict_rainfall import predict_rainfall
+    from src.comfort.predict_comfort import predict_comfort
+
+    # 1. LSTM prediction
     lstm_prediction = predict_next_hour(history)
 
-    # 2. XGBoost: next-hour rainfall prediction
+    # 2. Rainfall prediction
     rainfall_prediction = predict_rainfall(
         current_weather,
         timestamp
@@ -80,12 +75,9 @@ def predict_next_hour_weather(history, preferences):
     }
 
 
-
 if __name__ == "__main__":
 
-    LIVE_DATA_PATH = (
-        "dataset/live/latest_weather_point.csv"
-    )
+    LIVE_DATA_PATH = "dataset/live/latest_weather_point.csv"
 
     history = pd.read_csv(LIVE_DATA_PATH)
 
@@ -102,10 +94,7 @@ if __name__ == "__main__":
         "wind_gust_sensitivity": 0.5,
     }
 
-    result = predict_next_hour_weather(
-        history,
-        preferences
-    )
+    result = predict_next_hour_weather(history, preferences)
 
     print("\n========== CLIMAROUTE AI LIVE ==========")
     print("Forecast time:", result["forecast_time"])
@@ -115,12 +104,7 @@ if __name__ == "__main__":
     for key, value in result["weather"].items():
         print(f"{key}: {value}")
 
-    print("\nRain probability:",
-          result["rain_probability"])
-
-    print("Rain predicted:",
-          result["rain_predicted"])
-
+    print("\nRain probability:", result["rain_probability"])
+    print("Rain predicted:", result["rain_predicted"])
     print("Personalized comfort score:")
-
     print(result["comfort_score"])

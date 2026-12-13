@@ -11,12 +11,36 @@ ROOT = Path(__file__).resolve().parents[2]
 MODEL_PATH = ROOT / "models/comfort_xgboost_combined.pkl"
 
 
-# Load trained model and feature definitions
-artifact = joblib.load(MODEL_PATH)
+# --------------------------------------------------
+# LAZY MODEL LOADING
+# --------------------------------------------------
 
-model = artifact["model"]
-FEATURES = artifact["features"]
+_model = None
+_FEATURES = None
 
+
+def load_comfort_model():
+
+    global _model
+    global _FEATURES
+
+    if _model is None:
+
+        print("Loading personalized comfort model...")
+
+        artifact = joblib.load(MODEL_PATH)
+
+        _model = artifact["model"]
+        _FEATURES = artifact["features"]
+
+        print("Personalized comfort model loaded successfully.")
+
+    return _model, _FEATURES
+
+
+# --------------------------------------------------
+# PREFERENCE VALIDATION
+# --------------------------------------------------
 
 def validate_preferences(preferences):
 
@@ -29,10 +53,12 @@ def validate_preferences(preferences):
     ]
 
     for key in required:
+
         if key not in preferences:
             raise ValueError(f"Missing preference: {key}")
 
     for key in required[1:]:
+
         value = preferences[key]
 
         if not 0 <= value <= 1:
@@ -40,6 +66,10 @@ def validate_preferences(preferences):
                 f"{key} must be between 0 and 1"
             )
 
+
+# --------------------------------------------------
+# PERSONALIZED COMFORT PREDICTION
+# --------------------------------------------------
 
 def predict_comfort(weather, preferences):
 
@@ -58,6 +88,7 @@ def predict_comfort(weather, preferences):
     ]
 
     for column in required_weather:
+
         if column not in weather.columns:
             raise ValueError(
                 f"Missing weather feature: {column}"
@@ -81,9 +112,7 @@ def predict_comfort(weather, preferences):
     for key, value in preferences.items():
         weather[key] = value
 
-    # Generate exactly the same interaction features
-    # used during model training
-
+    # Generate the same interaction features used during training
     weather["temperature_difference"] = (
         weather["apparent_temperature"]
         - weather["preferred_temperature"]
@@ -98,6 +127,9 @@ def predict_comfort(weather, preferences):
         weather["heat_sensitivity"]
         * weather["temperature_difference"].clip(lower=0)
     )
+
+    # Load model only when prediction is requested
+    model, FEATURES = load_comfort_model()
 
     # Preserve training feature order
     X = weather[FEATURES]
@@ -114,6 +146,10 @@ def predict_comfort(weather, preferences):
 
     return result
 
+
+# --------------------------------------------------
+# LOCAL TESTING
+# --------------------------------------------------
 
 if __name__ == "__main__":
 

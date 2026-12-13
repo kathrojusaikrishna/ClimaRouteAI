@@ -4,21 +4,15 @@ from pathlib import Path
 import joblib
 import numpy as np
 import pandas as pd
-import tensorflow as tf
-
 
 ROOT = Path(__file__).resolve().parents[2]
 
 MODEL_PATH = ROOT / "models/lstm_multi_best.keras"
-
 FEATURE_SCALER_PATH = ROOT / "models/lstm_feature_scaler.pkl"
-
 TARGET_SCALER_PATH = ROOT / "models/lstm_multi_target_scaler.pkl"
 
 DATA_PATH = ROOT / "dataset/processed/weather_2024.csv"
 
-
-# Exact feature order used during training
 FEATURES = [
     "temperature_2m",
     "apparent_temperature",
@@ -40,35 +34,32 @@ TARGETS = [
 
 SEQUENCE_LENGTH = 24
 
+# Models and scalers are loaded only when prediction is requested.
+_model = None
+_feature_scaler = None
+_target_scaler = None
 
-# Load artifacts
-print("Loading weather forecasting model...")
 
-model = tf.keras.models.load_model(MODEL_PATH)
+def load_weather_model():
+    global _model, _feature_scaler, _target_scaler
 
-feature_scaler = joblib.load(FEATURE_SCALER_PATH)
+    if _model is None:
+        print("Loading weather forecasting model...")
 
-target_scaler = joblib.load(TARGET_SCALER_PATH)
+        import tensorflow as tf
 
-print("Weather model loaded successfully.")
+        _model = tf.keras.models.load_model(MODEL_PATH)
+        _feature_scaler = joblib.load(FEATURE_SCALER_PATH)
+        _target_scaler = joblib.load(TARGET_SCALER_PATH)
+
+        print("Weather model loaded successfully.")
+
+    return _model, _feature_scaler, _target_scaler
 
 
 def predict_next_hour(weather_history):
-
     """
-    Predict weather for the next hour.
-
-    Parameters
-    ----------
-    weather_history : pandas.DataFrame
-
-        Exactly 24 chronological hourly observations
-        containing all eight input features.
-
-    Returns
-    -------
-    dict
-        Next-hour weather predictions in physical units.
+    Predict weather for the next hour using 24 hourly observations.
     """
 
     if not isinstance(weather_history, pd.DataFrame):
@@ -85,14 +76,11 @@ def predict_next_hour(weather_history):
     ]
 
     if missing:
-        raise ValueError(
-            f"Missing input features: {missing}"
-        )
+        raise ValueError(f"Missing input features: {missing}")
 
     history = weather_history.copy()
 
     if "time" in history.columns:
-
         history["time"] = pd.to_datetime(
             history["time"],
             utc=True
@@ -107,36 +95,37 @@ def predict_next_hour(weather_history):
                 "Weather observations must be consecutive hourly records"
             )
 
+    if not np.isfinite(
+        history[FEATURES].to_numpy(dtype=float)
+    ).all():
+        raise ValueError(
+            "Weather history contains NaN or infinite values."
+        )
 
-    if not np.isfinite(history[FEATURES].to_numpy(dtype=float)).all():
-        raise ValueError("Weather history contains NaN or infinite values.")
+    # Load model artifacts only when prediction is requested.
+    model, feature_scaler, target_scaler = load_weather_model()
 
-    # Scale using the training feature scaler
     scaled = feature_scaler.transform(
-    history[FEATURES]
+        history[FEATURES]
     ).astype(np.float32)
 
-    # Model input shape: (1, 24, 8)
     X = scaled.reshape(
         1,
         SEQUENCE_LENGTH,
         len(FEATURES)
     )
 
-    # Predict normalized weather targets
     prediction_scaled = model.predict(
         X,
         verbose=0
     )
 
-    # Convert predictions back to physical units
     prediction = target_scaler.inverse_transform(
         prediction_scaled
     )[0]
 
     result = dict(zip(TARGETS, prediction))
 
-    # Apply physical constraints
     result["wind_speed_10m"] = max(
         0.0,
         float(result["wind_speed_10m"])
@@ -152,67 +141,23 @@ def predict_next_hour(weather_history):
         float(result["precipitation"])
     )
 
-    result["relative_humidity_2m"] = float(
-        np.clip(
-            result["relative_humidity_2m"],
-            0,
-            100
-        )
-    )
-
-    result["apparent_temperature"] = float(
-        result["apparent_temperature"]
-    )
-
     return result
 
 
 if __name__ == "__main__":
 
-    # Historical inference test:
-    # Use the first grid location and predict a known
-    # next-hour observation from the held-out test period.
+    LIVE_DATA_PATH = "dataset/live/latest_weather_point.csv"
 
-    df = pd.read_csv(DATA_PATH)
+    history = pd.read_csv(LIVE_DATA_PATH)
 
-    df["time"] = pd.to_datetime(
-        df["time"],
+    history["time"] = pd.to_datetime(
+        history["time"],
         utc=True
     )
 
-    point_id = df["point_id"].iloc[0]
+    result = predict_next_hour(history)
 
-    location_data = (
-        df[df["point_id"] == point_id]
-        .sort_values("time")
-        .reset_index(drop=True)
-    )
+    print("\nPredicted next-hour weather:")
 
-    # First test-period target with 24 preceding observations
-    target_index = 5856 + 1464 + 24
-
-    history = location_data.iloc[
-        target_index - SEQUENCE_LENGTH:target_index
-    ].copy()
-
-    actual = location_data.iloc[target_index]
-
-    predictions = predict_next_hour(history)
-
-    print("\n========== NEXT-HOUR WEATHER FORECAST ==========")
-
-    print("Grid point:", point_id)
-
-    print("Forecast time:", actual["time"])
-
-    print("\nPredicted weather:")
-
-    for name, value in predictions.items():
-        print(f"{name}: {value:.4f}")
-
-    print("\nActual weather:")
-
-    for name in TARGETS:
-        print(f"{name}: {actual[name]:.4f}")
-
-    print("\nForecasting test completed.")
+    for key, value in result.items():
+        print(f"{key}: {value}")

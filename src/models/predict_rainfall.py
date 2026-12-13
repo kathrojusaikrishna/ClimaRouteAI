@@ -5,7 +5,6 @@ import json
 import joblib
 import numpy as np
 import pandas as pd
-import xgboost as xgb
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -18,26 +17,68 @@ REGRESSOR_PATH = MODEL_DIR / "rainfall_regressor.json"
 FEATURES_PATH = MODEL_DIR / "rainfall_features.pkl"
 THRESHOLD_PATH = MODEL_DIR / "pipeline_threshold.json"
 
-# Load models and configuration
-classifier = xgb.Booster()
-classifier.load_model(CLASSIFIER_PATH)
 
-regressor = xgb.Booster()
-regressor.load_model(REGRESSOR_PATH)
+# --------------------------------------------------
+# LAZY MODEL LOADING
+# --------------------------------------------------
 
-FEATURES = joblib.load(FEATURES_PATH)
+_classifier = None
+_regressor = None
+_FEATURES = None
+_THRESHOLD = None
+_classifier_config = None
+_regressor_config = None
 
-with open(THRESHOLD_PATH) as f:
-    threshold_config = json.load(f)
 
-THRESHOLD = threshold_config["threshold"]
+def load_rainfall_models():
 
-with open(MODEL_DIR / "classifier_config.json") as f:
-    classifier_config = json.load(f)
+    global _classifier
+    global _regressor
+    global _FEATURES
+    global _THRESHOLD
+    global _classifier_config
+    global _regressor_config
 
-with open(MODEL_DIR / "regressor_validation_results.json") as f:
-    regressor_config = json.load(f)
+    if _classifier is None:
 
+        print("Loading rainfall prediction models...")
+
+        import xgboost as xgb
+
+        _classifier = xgb.Booster()
+        _classifier.load_model(CLASSIFIER_PATH)
+
+        _regressor = xgb.Booster()
+        _regressor.load_model(REGRESSOR_PATH)
+
+        _FEATURES = joblib.load(FEATURES_PATH)
+
+        with open(THRESHOLD_PATH) as f:
+            threshold_config = json.load(f)
+
+        _THRESHOLD = threshold_config["threshold"]
+
+        with open(MODEL_DIR / "classifier_config.json") as f:
+            _classifier_config = json.load(f)
+
+        with open(MODEL_DIR / "regressor_validation_results.json") as f:
+            _regressor_config = json.load(f)
+
+        print("Rainfall prediction models loaded successfully.")
+
+    return (
+        _classifier,
+        _regressor,
+        _FEATURES,
+        _THRESHOLD,
+        _classifier_config,
+        _regressor_config,
+    )
+
+
+# --------------------------------------------------
+# FEATURE ENGINEERING
+# --------------------------------------------------
 
 def create_rainfall_features(weather, timestamp):
 
@@ -142,11 +183,12 @@ def create_rainfall_features(weather, timestamp):
         2 * np.pi * row["month"] / 12
     )
 
-    return pd.DataFrame(
-        [[row[column] for column in FEATURES]],
-        columns=FEATURES
-    )
+    return row
 
+
+# --------------------------------------------------
+# RAINFALL PREDICTION
+# --------------------------------------------------
 
 def predict_rainfall(weather, timestamp):
 
@@ -154,9 +196,25 @@ def predict_rainfall(weather, timestamp):
     Predict next-hour rainfall using weather at hour t.
     """
 
-    X = create_rainfall_features(
+    import xgboost as xgb
+
+    (
+        classifier,
+        regressor,
+        FEATURES,
+        THRESHOLD,
+        classifier_config,
+        regressor_config,
+    ) = load_rainfall_models()
+
+    row = create_rainfall_features(
         weather,
         timestamp
+    )
+
+    X = pd.DataFrame(
+        [[row[column] for column in FEATURES]],
+        columns=FEATURES
     )
 
     dmatrix = xgb.DMatrix(
@@ -200,6 +258,10 @@ def predict_rainfall(weather, timestamp):
         "predicted_precipitation_mm": predicted_amount
     }
 
+
+# --------------------------------------------------
+# LOCAL TESTING
+# --------------------------------------------------
 
 if __name__ == "__main__":
 

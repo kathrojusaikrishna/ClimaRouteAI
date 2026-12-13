@@ -1,9 +1,10 @@
+
 import os
 from pathlib import Path
 import sys
 import networkx as nx
 import pandas as pd
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 import json
@@ -11,13 +12,10 @@ import urllib.parse
 import urllib.request
 import urllib.error
 
-from fastapi import Query
-
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(PROJECT_ROOT))
 
 from src.models.predict_next_hour_weather import predict_next_hour_weather
-from src.routing.route_service_expanded import RouteService
 
 
 # --------------------------------------------------
@@ -54,17 +52,6 @@ app.add_middleware(
 # --------------------------------------------------
 
 route_service = None
-
-
-@app.on_event("startup")
-def initialize_services():
-    global route_service
-
-    print("Initializing ClimaRoute AI services...")
-
-    route_service = RouteService()
-
-    print("Routing service initialized successfully.")
 
 
 # --------------------------------------------------
@@ -154,6 +141,7 @@ def health():
         "routing_initialized": route_service is not None,
     }
 
+
 # --------------------------------------------------
 # LOCATION SEARCH
 # --------------------------------------------------
@@ -167,7 +155,6 @@ def search_locations(
     Uses OpenStreetMap Nominatim.
     """
 
-    # Expanded road-network bounding box
     params = {
         "q": query,
         "format": "jsonv2",
@@ -229,6 +216,7 @@ def search_locations(
             status_code=500,
             detail=f"Location search failed: {str(error)}",
         )
+
 
 # --------------------------------------------------
 # NEXT-HOUR WEATHER PREDICTION
@@ -313,13 +301,19 @@ def predict_next_hour(request: PredictionRequest):
 @app.post("/route/recommend")
 def recommend_route(request: RouteRequest):
 
-    if route_service is None:
-        raise HTTPException(
-            status_code=503,
-            detail="Routing service is not initialized.",
-        )
+    global route_service
 
     try:
+
+        # Load routing service only when the first route is requested.
+        if route_service is None:
+            print("Loading routing service on first request...")
+
+            from src.routing.route_service_expanded import RouteService
+
+            route_service = RouteService()
+
+            print("Routing service initialized successfully.")
 
         origin = {
             "latitude": request.origin.latitude,
@@ -382,9 +376,6 @@ def recommend_route(request: RouteRequest):
             "personalized_route_selected": result["personalized_route_selected"],
 
             # Route search diagnostics
-            "alternatives_evaluated": result["alternatives_evaluated"],
-            "comfort_improvement": result["comfort_improvement"],
-
             "fastest_route": fastest,
             "personalized_route": personalized,
 
