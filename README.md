@@ -1,4 +1,4 @@
-# 🌦️ ClimaRoute AI
+#  ClimaRoute AI
 ### Personalized Weather-Aware Route Recommendation System
 
 ClimaRoute AI is an intelligent navigation platform that recommends routes based not only on distance and travel time but also on predicted weather conditions and individual comfort preferences.
