@@ -1,0 +1,7 @@
+{
+    "threshold": 0.9500000000000003,
+    "validation_mae": 0.17632707345958218,
+    "validation_rmse": 0.7856245993330738,
+    "persistence_mae": 0.2179562085200522,
+    "persistence_rmse": 0.9344101693925876
+}

@@ -1,0 +1,63 @@
+# Python
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Cache and temporary files
+cache/
+*.log
+.DS_Store
+
+# Training datasets and intermediate data
+dataset/raw/
+# Ignore all processed datasets and intermediate files
+dataset/processed/*
+
+# Keep only the compressed graph required by the backend
+!dataset/processed/warangal_expanded_weather_road_network.graphml.gz
+
+# Original uncompressed road graph
+dataset/processed/warangal_expanded_weather_road_network.graphml
+
+# Generated live weather data (not required by deployed API)
+dataset/live/
+
+# Training and evaluation outputs
+notebooks/
+reports/
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+
+# Keep deployment graph
+!dataset/processed/warangal_expanded_weather_road_network.graphml.gz
+
+# Ignore all model artifacts by default
+models/*
+
+# Required LSTM inference artifacts
+!models/lstm_multi_best.keras
+!models/lstm_feature_scaler.pkl
+!models/lstm_multi_target_scaler.pkl
+
+# Required personalized comfort model
+!models/comfort_xgboost_combined.pkl
+
+# Required rainfall inference artifacts
+!models/rainfall/
+models/rainfall/*
+
+!models/rainfall/rainfall_classifier.json
+!models/rainfall/rainfall_regressor.json
+!models/rainfall/rainfall_features.pkl
+!models/rainfall/pipeline_threshold.json
+!models/rainfall/classifier_config.json
+!models/rainfall/regressor_validation_results.json

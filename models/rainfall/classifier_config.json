@@ -1,0 +1,10 @@
+{
+    "threshold": 0.75,
+    "rain_threshold_mm": 0.1,
+    "best_iteration": 296,
+    "validation_pr_auc": 0.8418212053783005,
+    "validation_roc_auc": 0.9350270057746493,
+    "validation_precision": 0.7605331125174977,
+    "validation_recall": 0.7785694102450248,
+    "validation_f1": 0.7694455803005974
+}
